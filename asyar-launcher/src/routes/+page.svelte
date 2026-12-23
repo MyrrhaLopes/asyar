@@ -5,6 +5,7 @@
   import WorkerIframes from '../components/extension/WorkerIframes.svelte';
   import SearchResultsArea from '../components/layout/SearchResultsArea.svelte';
   import ShortcutCaptureOverlay from '../components/layout/ShortcutCaptureOverlay.svelte';
+  import QuickSelectOverlay from '../components/layout/QuickSelectOverlay.svelte';
   import { AliasCapture } from '../built-in-features/aliases';
   import SearchHeader from '../components/layout/SearchHeader.svelte';
   import BottomActionBar from '../components/layout/BottomActionBar.svelte';
@@ -666,6 +667,8 @@
       compactSync.compactExpanded = true;
     }}
   />
+
+  <QuickSelectOverlay />
 
   {#if controller.assignShortcutTarget}
     <ShortcutCaptureOverlay

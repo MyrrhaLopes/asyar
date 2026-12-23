@@ -168,8 +168,11 @@ describe('browserService — command-bar additions', () => {
 describe('browserService — subscribe per-kind (hard-coded eventTypes)', () => {
   it('subscribeTabsChanged invokes browser_events_subscribe with hard-coded tabs.changed', async () => {
     invokeMock.mockResolvedValue('sub-1');
-    const id = await browserService.subscribeTabsChanged(null);
+    const id = await browserService.subscribeTabsChanged('com.example.ext');
+    // The router-injected caller id must reach Rust, which keys the
+    // subscription (and its permission check) on it.
     expect(invokeMock).toHaveBeenCalledWith('browser_events_subscribe', {
+      extensionId: 'com.example.ext',
       eventTypes: ['tabs.changed'],
     });
     expect(id).toBe('sub-1');
@@ -177,8 +180,9 @@ describe('browserService — subscribe per-kind (hard-coded eventTypes)', () => 
 
   it('subscribePageChanged invokes browser_events_subscribe with hard-coded page.changed', async () => {
     invokeMock.mockResolvedValue('sub-2');
-    await browserService.subscribePageChanged(null);
+    await browserService.subscribePageChanged('com.example.ext');
     expect(invokeMock).toHaveBeenCalledWith('browser_events_subscribe', {
+      extensionId: 'com.example.ext',
       eventTypes: ['page.changed'],
     });
   });
@@ -192,16 +196,18 @@ describe('browserService — subscribe per-kind (hard-coded eventTypes)', () => 
 
   it('unsubscribeTabsChanged invokes browser_events_unsubscribe', async () => {
     invokeMock.mockResolvedValue(undefined);
-    await browserService.unsubscribeTabsChanged(null, 'sub-1');
+    await browserService.unsubscribeTabsChanged('com.example.ext', 'sub-1');
     expect(invokeMock).toHaveBeenCalledWith('browser_events_unsubscribe', {
+      extensionId: 'com.example.ext',
       subscriptionId: 'sub-1',
     });
   });
 
   it('unsubscribePageChanged invokes browser_events_unsubscribe', async () => {
     invokeMock.mockResolvedValue(undefined);
-    await browserService.unsubscribePageChanged(null, 'sub-2');
+    await browserService.unsubscribePageChanged('com.example.ext', 'sub-2');
     expect(invokeMock).toHaveBeenCalledWith('browser_events_unsubscribe', {
+      extensionId: 'com.example.ext',
       subscriptionId: 'sub-2',
     });
   });

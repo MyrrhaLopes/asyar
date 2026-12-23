@@ -63,12 +63,30 @@ export function onSearch(cb: (query: string) => void): () => void {
 /**
  * Subscribe to keydown events forwarded from the launcher search bar
  * (`asyar:view:keydown`). Returns an unsubscribe function.
+ *
+ * Besides navigation keys this delivers the quick-select keys: the bare
+ * platform modifier (`Control`, or `Meta` on macOS) once it has been held long
+ * enough to show row numbers, and `1`…`9` with `ctrlKey`/`metaKey` set when the
+ * user picks a row. Pair with {@link onKeyUp} to hide the numbers on release.
  */
 export function onKey(cb: (event: ViewKeyEvent) => void): () => void {
+  return onForwardedKey('asyar:view:keydown', cb);
+}
+
+/**
+ * Subscribe to key releases forwarded from the launcher (`asyar:view:keyup`).
+ * Currently sent for the quick-select modifier only. Returns an unsubscribe
+ * function.
+ */
+export function onKeyUp(cb: (event: ViewKeyEvent) => void): () => void {
+  return onForwardedKey('asyar:view:keyup', cb);
+}
+
+function onForwardedKey(type: string, cb: (event: ViewKeyEvent) => void): () => void {
   const listener = (event: MessageEvent) => {
     if (event.source && event.source !== window.parent) return;
     const data = event.data as { type?: unknown; payload?: Partial<ViewKeyEvent> } | null;
-    if (!data || data.type !== 'asyar:view:keydown') return;
+    if (!data || data.type !== type) return;
     const payload = data.payload;
     if (payload && typeof payload.key === 'string') {
       cb({

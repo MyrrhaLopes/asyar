@@ -26,6 +26,7 @@ import { openerService } from '../../services/opener/openerService';
 import { actionService } from '../../services/action/actionService.svelte';
 import { preferencesPromptStore } from '../../services/extension/preferencesPromptStore.svelte';
 import { createImeCompositionGuard } from './ime';
+import { activateQuickSelectTarget, quickSelectDigit } from './quickSelect.svelte';
 
 /** Minimal contract the global ⌘P handler needs from the accessory dropdown. */
 export interface AccessoryRefHandle {
@@ -289,6 +290,102 @@ export function createKeyboardHandlers(deps: KeyboardDeps) {
     return true;
   }
 
+  // Mod+P must never reach the webview: its default is window.print(), which
+  // opens a print dialog that steals focus, hides the launcher and leaves a
+  // print preview behind on the next summon. tryToggleAccessoryPopover owns
+  // the key when an accessory exists; everything else is swallowed here.
+  function tryBlockPrint(event: KeyboardEvent): boolean {
+    if (!((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'p')) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  // Mod+1…9: activate the nth visible row of the list in front (quick select).
+  // Popover and action panel rows live in the host DOM; a Tier 2 view's rows
+  // live in its iframe, so there the digit is forwarded for the view to handle.
+  function tryQuickSelect(event: KeyboardEvent): boolean {
+    const n = quickSelectDigit(event);
+    if (n === null) return false;
+    const overlayOpen = searchBarAccessoryService.popoverOpen || deps.getBottomBar()?.isOpen();
+    const viewExtensionId = viewManager.activeView?.split('/')[0];
+    if (!overlayOpen && viewExtensionId && !isBuiltInFeature(viewExtensionId)) {
+      event.preventDefault();
+      event.stopPropagation();
+      extensionManager.forwardKeyToActiveView({
+        key: String(n),
+        shiftKey: false,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        altKey: false,
+      });
+      return true;
+    }
+    if (!activateQuickSelectTarget(n)) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    return true;
+  }
+
+  // Alt+J/K/L/H: Vim-style navigation chords, re-dispatched as
+  // ArrowDown/ArrowUp/Enter/Escape on the focused element so every list,
+  // popover and extension view treats them exactly like the keys they stand
+  // for. Alt+G / Alt+Shift+G jump to the first / last row (Home/End in views).
+  // `code` keeps them layout-independent (Alt+letter can produce other
+  // characters on some layouts).
+  const VIM_CHORDS: Record<string, string> = {
+    KeyJ: 'ArrowDown',
+    KeyK: 'ArrowUp',
+    KeyL: 'Enter',
+    KeyH: 'Escape',
+  };
+
+  function redispatchKey(key: string) {
+    const target = (document.activeElement as HTMLElement | null) ?? document.body;
+    target.dispatchEvent(
+      new KeyboardEvent('keydown', { key, code: key, bubbles: true, cancelable: true }),
+    );
+  }
+
+  function isIdleRoot(): boolean {
+    return (
+      !viewManager.activeView &&
+      !searchBarAccessoryService.popoverOpen &&
+      !deps.getBottomBar()?.isOpen() &&
+      !deps.getActiveContext() &&
+      !commandArgumentsService.active &&
+      deps.getLocalSearchValue().trim() === ''
+    );
+  }
+
+  function tryVimChord(event: KeyboardEvent): boolean {
+    if (!event.altKey || event.ctrlKey || event.metaKey) return false;
+    if (event.code === 'KeyG') {
+      event.preventDefault();
+      event.stopPropagation();
+      const atRootList =
+        !viewManager.activeView &&
+        !searchBarAccessoryService.popoverOpen &&
+        !deps.getBottomBar()?.isOpen();
+      if (atRootList) {
+        const total = deps.getSearchResultsLength();
+        if (total > 0) searchStores.selectedIndex = event.shiftKey ? total - 1 : 0;
+      } else {
+        redispatchKey(event.shiftKey ? 'End' : 'Home');
+      }
+      return true;
+    }
+    const mapped = VIM_CHORDS[event.code];
+    if (!mapped || event.shiftKey) return false;
+    event.preventDefault();
+    event.stopPropagation();
+    // Alt+H means "back"; at an empty root there is nothing to go back to, and
+    // Escape there would hide the launcher.
+    if (mapped === 'Escape' && isIdleRoot()) return true;
+    redispatchKey(mapped);
+    return true;
+  }
+
   // Cmd/Ctrl+K: toggle the action panel
   function tryToggleActionPanel(event: KeyboardEvent): boolean {
     if (!((event.key === 'k' || event.key === 'K') && (event.metaKey || event.ctrlKey)))
@@ -408,7 +505,17 @@ export function createKeyboardHandlers(deps: KeyboardDeps) {
       }
       return true;
     }
-    const forwardKeys = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Tab'];
+    const forwardKeys = [
+      'ArrowUp',
+      'ArrowDown',
+      'ArrowLeft',
+      'ArrowRight',
+      'Enter',
+      'Tab',
+      // Home/End are what Alt+G / Alt+Shift+G become inside a view.
+      'Home',
+      'End',
+    ];
     if (forwardKeys.includes(event.key)) {
       const extensionId = viewManager.activeView!.split('/')[0];
       if (!isBuiltInFeature(extensionId)) {
@@ -443,6 +550,8 @@ export function createKeyboardHandlers(deps: KeyboardDeps) {
     if (imeGuard.isComposingOrRecent(event)) {
       return;
     }
+    if (tryVimChord(event)) return;
+    if (tryQuickSelect(event)) return;
     // Searchbar accessory popover (⌘P) or action prompt popover (e.g. rename) open:
     // bail for navigation keys so the popover's own keydown handler (Escape/Enter/Arrow/Tab)
     // wins. The launcher's listener is registered window+capture at page mount and
@@ -472,6 +581,7 @@ export function createKeyboardHandlers(deps: KeyboardDeps) {
     if (tryExitContextMode(event)) return;
     if (tryOpenSettings(event)) return;
     if (tryToggleAccessoryPopover(event)) return;
+    if (tryBlockPrint(event)) return;
     if (tryToggleActionPanel(event)) return;
     if (tryCloseActionPanel(event)) return;
     if (deps.getBottomBar()?.isOpen()) return;

@@ -124,7 +124,35 @@ export class ExtensionBridge {
     window.addEventListener('keydown', (event) => {
       const isModifierCombo = event.metaKey || event.ctrlKey;
       const lowerKey = event.key.toLowerCase();
-      if (isModifierCombo && (lowerKey === 'k' || lowerKey === ',' || lowerKey === 'q')) {
+      // Mod+P too: left in the iframe its default is window.print().
+      if (
+        isModifierCombo &&
+        (lowerKey === 'k' || lowerKey === ',' || lowerKey === 'q' || lowerKey === 'p')
+      ) {
+        forward(event);
+        return;
+      }
+      // Quick select (Mod+1…9 and the bare modifier that reveals the numbers)
+      // and the Alt+H/J/K/L/G navigation chords are launcher-wide keys.
+      if (
+        isModifierCombo &&
+        !event.altKey &&
+        !event.shiftKey &&
+        /^(?:Digit|Numpad)[1-9]$/.test(event.code ?? '')
+      ) {
+        forward(event);
+        return;
+      }
+      if (event.key === 'Control' || event.key === 'Meta') {
+        forward(event);
+        return;
+      }
+      if (
+        event.altKey &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        ['KeyH', 'KeyJ', 'KeyK', 'KeyL', 'KeyG'].includes(event.code ?? '')
+      ) {
         forward(event);
         return;
       }
@@ -156,6 +184,26 @@ export class ExtensionBridge {
       if (event.key === 'Backspace' && !isEditableTarget()) {
         forward(event);
       }
+    });
+    // Releasing the quick-select modifier hides the launcher's number badges.
+    window.addEventListener('keyup', (event) => {
+      if (event.key !== 'Control' && event.key !== 'Meta') return;
+      window.parent.postMessage(
+        {
+          type: 'asyar:extension:keyup',
+          payload: {
+            key: event.key,
+            code: event.code,
+            metaKey: event.metaKey,
+            ctrlKey: event.ctrlKey,
+            shiftKey: event.shiftKey,
+            altKey: event.altKey,
+            repeat: event.repeat,
+            isComposing: event.isComposing,
+          },
+        },
+        '*',
+      );
     });
   }
 

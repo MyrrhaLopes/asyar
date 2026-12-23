@@ -35,7 +35,9 @@ const tsOnlyKinds = [
 ];
 
 for (const path of sources) {
-  const text = readFileSync(path, 'utf8');
+  // Normalise CRLF: Windows checkouts (core.autocrlf) otherwise defeat the
+  // `\n`-anchored block regex below and every Rust-side kind is silently lost.
+  const text = readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
   const blockMatch = text.match(/fn kind\(&self\) -> &'static str \{[\s\S]*?\n\s*\}\n\s*\}/);
   if (!blockMatch) continue;
   for (const m of blockMatch[0].matchAll(kindRegex)) {

@@ -141,25 +141,25 @@ export class BrowserService {
   // cannot side-channel a different kind. Per-kind permissions are enforced in
   // src-tauri/src/permissions.rs (get_required_permission).
   async subscribeTabsChanged(callerExtensionId: string | null): Promise<string> {
-    return browserSubscribeTabsChanged();
+    return browserSubscribeTabsChanged(callerExtensionId);
   }
 
   async unsubscribeTabsChanged(
     callerExtensionId: string | null,
     subscriptionId: string,
   ): Promise<void> {
-    return browserUnsubscribeEvents(subscriptionId);
+    return browserUnsubscribeEvents(callerExtensionId, subscriptionId);
   }
 
   async subscribePageChanged(callerExtensionId: string | null): Promise<string> {
-    return browserSubscribePageChanged();
+    return browserSubscribePageChanged(callerExtensionId);
   }
 
   async unsubscribePageChanged(
     callerExtensionId: string | null,
     subscriptionId: string,
   ): Promise<void> {
-    return browserUnsubscribeEvents(subscriptionId);
+    return browserUnsubscribeEvents(callerExtensionId, subscriptionId);
   }
 }
 

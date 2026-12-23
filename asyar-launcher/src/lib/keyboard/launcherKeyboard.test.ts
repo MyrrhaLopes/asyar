@@ -116,6 +116,13 @@ vi.mock('../../services/settings/settingsService.svelte', () => ({
 
 import { settingsService } from '../../services/settings/settingsService.svelte';
 
+vi.mock('./quickSelect.svelte', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('./quickSelect.svelte')>()),
+  activateQuickSelectTarget: vi.fn(() => false),
+}));
+
+import { activateQuickSelectTarget } from './quickSelect.svelte';
+
 vi.mock('../../services/extension/extensionDiscovery', () => ({
   isBuiltInFeature: vi.fn(() => false),
 }));
@@ -632,7 +639,7 @@ describe('launcherKeyboard characterization tests', () => {
         expect(accessoryRef.togglePopover).toHaveBeenCalled();
       });
 
-      it('Cmd+P is a no-op when no accessory is active', () => {
+      it('Cmd+P only blocks print when no accessory is active', () => {
         (searchBarAccessoryService as any).active = null;
         const accessoryRef = { focus: vi.fn(), openPopover: vi.fn(), togglePopover: vi.fn() };
         const deps = createMockDeps({
@@ -644,11 +651,12 @@ describe('launcherKeyboard characterization tests', () => {
         handleGlobalKeydown(event);
 
         expect(accessoryRef.togglePopover).not.toHaveBeenCalled();
-        // No active accessory → propagate normally; do not preventDefault.
-        expect(event.preventDefault).not.toHaveBeenCalled();
+        // The webview default is window.print(), which steals focus and hides
+        // the launcher, so Cmd+P is always swallowed.
+        expect(event.preventDefault).toHaveBeenCalled();
       });
 
-      it('Cmd+P does NOT preventDefault when active but accessoryRef is null', () => {
+      it('Cmd+P blocks print when active but accessoryRef is null', () => {
         (searchBarAccessoryService as any).active = accessoryActive;
         const deps = createMockDeps({
           getAccessoryRef: vi.fn(() => null),
@@ -658,10 +666,9 @@ describe('launcherKeyboard characterization tests', () => {
 
         handleGlobalKeydown(event);
 
-        // Without a ref the shortcut can't do anything visible; let the
-        // browser's default ⌘P fall through rather than producing a silent
-        // no-op that swallows the user's keystroke.
-        expect(event.preventDefault).not.toHaveBeenCalled();
+        // Without a ref the shortcut can't do anything visible, but falling
+        // through would open the webview's print dialog.
+        expect(event.preventDefault).toHaveBeenCalled();
       });
 
       it('Shift+Cmd+P does NOT trigger (reserved for future shortcut)', () => {
@@ -2288,5 +2295,107 @@ describe('launcherKeyboard characterization tests', () => {
       expect(back.preventDefault).toHaveBeenCalled();
       (document as any)._activeElement = null;
     });
+  });
+});
+
+describe('quick select and Vim chords', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    viewManager.activeView = null;
+    searchStores.selectedIndex = 0;
+    shortcutStore.isCapturing = false;
+    (document as any).querySelector = () => null;
+    (searchBarAccessoryService as any).active = null;
+    (searchBarAccessoryService as any).popoverOpen = false;
+    (commandArgumentsService as any).active = null;
+  });
+
+  afterEach(() => {
+    (document as any).activeElement = null;
+  });
+
+  function focusStub() {
+    const target = { dispatchEvent: vi.fn() };
+    (document as any).activeElement = target;
+    return target;
+  }
+
+  it('Mod+2 activates the second visible row', () => {
+    vi.mocked(activateQuickSelectTarget).mockReturnValueOnce(true);
+    const { handleGlobalKeydown } = createKeyboardHandlers(createMockDeps());
+    const event = createKeyEvent('2', { ctrlKey: true, code: 'Digit2' });
+
+    handleGlobalKeydown(event);
+
+    expect(activateQuickSelectTarget).toHaveBeenCalledWith(2);
+    expect(event.preventDefault).toHaveBeenCalled();
+  });
+
+  it('Mod+digit with no such row falls through untouched', () => {
+    vi.mocked(activateQuickSelectTarget).mockReturnValueOnce(false);
+    const { handleGlobalKeydown } = createKeyboardHandlers(createMockDeps());
+    const event = createKeyEvent('7', { ctrlKey: true, code: 'Digit7' });
+
+    handleGlobalKeydown(event);
+
+    expect(event.preventDefault).not.toHaveBeenCalled();
+  });
+
+  it('Mod+digit is forwarded to a Tier 2 view', () => {
+    viewManager.activeView = 'com.example.ext/Main';
+    const { handleGlobalKeydown } = createKeyboardHandlers(createMockDeps());
+    const event = createKeyEvent('3', { ctrlKey: true, code: 'Digit3' });
+
+    handleGlobalKeydown(event);
+
+    expect(mockExtensionManager.forwardKeyToActiveView).toHaveBeenCalledWith(
+      expect.objectContaining({ key: '3', ctrlKey: true }),
+    );
+    expect(activateQuickSelectTarget).not.toHaveBeenCalled();
+    expect(event.preventDefault).toHaveBeenCalled();
+  });
+
+  it('Alt+J / Alt+K / Alt+L re-dispatch ArrowDown / ArrowUp / Enter on the focused element', () => {
+    const target = focusStub();
+    const { handleGlobalKeydown } = createKeyboardHandlers(createMockDeps());
+
+    for (const code of ['KeyJ', 'KeyK', 'KeyL']) {
+      const event = createKeyEvent(code.slice(3).toLowerCase(), { altKey: true, code });
+      handleGlobalKeydown(event);
+      expect(event.preventDefault).toHaveBeenCalled();
+    }
+
+    expect(target.dispatchEvent.mock.calls.map(([e]) => (e as KeyboardEvent).key)).toEqual([
+      'ArrowDown',
+      'ArrowUp',
+      'Enter',
+    ]);
+  });
+
+  it('Alt+G / Alt+Shift+G jump to the first / last root result', () => {
+    const { handleGlobalKeydown } = createKeyboardHandlers(
+      createMockDeps({ getSearchResultsLength: vi.fn(() => 5) }),
+    );
+    searchStores.selectedIndex = 2;
+
+    handleGlobalKeydown(createKeyEvent('G', { altKey: true, shiftKey: true, code: 'KeyG' }));
+    expect(searchStores.selectedIndex).toBe(4);
+
+    handleGlobalKeydown(createKeyEvent('g', { altKey: true, code: 'KeyG' }));
+    expect(searchStores.selectedIndex).toBe(0);
+  });
+
+  it('Alt+H goes back in a view but is a no-op at an empty root', () => {
+    const target = focusStub();
+    const { handleGlobalKeydown } = createKeyboardHandlers(createMockDeps());
+
+    const atRoot = createKeyEvent('h', { altKey: true, code: 'KeyH' });
+    handleGlobalKeydown(atRoot);
+    expect(atRoot.preventDefault).toHaveBeenCalled();
+    expect(target.dispatchEvent).not.toHaveBeenCalled();
+
+    viewManager.activeView = 'com.example.ext/Main';
+    handleGlobalKeydown(createKeyEvent('h', { altKey: true, code: 'KeyH' }));
+    expect((target.dispatchEvent.mock.calls[0][0] as KeyboardEvent).key).toBe('Escape');
   });
 });

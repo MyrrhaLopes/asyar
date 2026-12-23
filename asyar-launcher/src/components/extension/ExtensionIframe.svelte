@@ -108,20 +108,23 @@
       extensionIframeManager.hasInputFocus = !!payload?.focused;
       return;
     }
-    if (type === 'asyar:extension:keydown') {
+    if (type === 'asyar:extension:keydown' || type === 'asyar:extension:keyup') {
       const { key, code, metaKey, ctrlKey, shiftKey, altKey, repeat, isComposing } = payload || {};
-      const syntheticEvent = new KeyboardEvent('keydown', {
-        key,
-        code,
-        repeat: !!repeat,
-        isComposing: !!isComposing,
-        metaKey,
-        ctrlKey,
-        shiftKey,
-        altKey,
-        bubbles: true,
-        cancelable: true,
-      });
+      const syntheticEvent = new KeyboardEvent(
+        type === 'asyar:extension:keyup' ? 'keyup' : 'keydown',
+        {
+          key,
+          code,
+          repeat: !!repeat,
+          isComposing: !!isComposing,
+          metaKey,
+          ctrlKey,
+          shiftKey,
+          altKey,
+          bubbles: true,
+          cancelable: true,
+        },
+      );
       window.dispatchEvent(syntheticEvent);
       return;
     }

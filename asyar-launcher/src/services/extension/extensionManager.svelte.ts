@@ -694,14 +694,17 @@ export class ExtensionManager implements IExtensionManager {
     viewManager.activeViewSubtitle = subtitle;
   }
 
-  forwardKeyToActiveView(keyEvent: {
-    key: string;
-    shiftKey: boolean;
-    ctrlKey: boolean;
-    metaKey: boolean;
-    altKey: boolean;
-  }): void {
-    extensionIframeManager.forwardKeyToActiveView(keyEvent);
+  forwardKeyToActiveView(
+    keyEvent: {
+      key: string;
+      shiftKey: boolean;
+      ctrlKey: boolean;
+      metaKey: boolean;
+      altKey: boolean;
+    },
+    phase: 'keydown' | 'keyup' = 'keydown',
+  ): void {
+    extensionIframeManager.forwardKeyToActiveView(keyEvent, phase);
   }
 
   sendActionExecuteToExtension(extensionId: string, actionId: string): void {

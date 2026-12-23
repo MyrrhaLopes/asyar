@@ -102,14 +102,23 @@ export async function browserGetMostRecentActiveBrowser(): Promise<BrowserKey | 
   return invokeSafe<BrowserKey | null>('browser_get_most_recent_active_browser');
 }
 
-export async function browserSubscribeTabsChanged(): Promise<string> {
-  return invokeSafe<string>('browser_events_subscribe', { eventTypes: ['tabs.changed'] });
+export async function browserSubscribeTabsChanged(extensionId: string | null): Promise<string> {
+  return invokeSafe<string>('browser_events_subscribe', {
+    extensionId,
+    eventTypes: ['tabs.changed'],
+  });
 }
 
-export async function browserUnsubscribeEvents(subscriptionId: string): Promise<void> {
-  await invokeSafe('browser_events_unsubscribe', { subscriptionId });
+export async function browserUnsubscribeEvents(
+  extensionId: string | null,
+  subscriptionId: string,
+): Promise<void> {
+  await invokeSafe('browser_events_unsubscribe', { extensionId, subscriptionId });
 }
 
-export async function browserSubscribePageChanged(): Promise<string> {
-  return invokeSafe<string>('browser_events_subscribe', { eventTypes: ['page.changed'] });
+export async function browserSubscribePageChanged(extensionId: string | null): Promise<string> {
+  return invokeSafe<string>('browser_events_subscribe', {
+    extensionId,
+    eventTypes: ['page.changed'],
+  });
 }

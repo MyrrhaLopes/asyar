@@ -39,13 +39,16 @@ export class ExtensionIframeManager {
     }
   }
 
-  forwardKeyToActiveView(keyEvent: {
-    key: string;
-    shiftKey: boolean;
-    ctrlKey: boolean;
-    metaKey: boolean;
-    altKey: boolean;
-  }): void {
+  forwardKeyToActiveView(
+    keyEvent: {
+      key: string;
+      shiftKey: boolean;
+      ctrlKey: boolean;
+      metaKey: boolean;
+      altKey: boolean;
+    },
+    phase: 'keydown' | 'keyup' = 'keydown',
+  ): void {
     if (!this.viewManagerInstance) return;
     const currentView = this.viewManagerInstance.getActiveView();
     if (!currentView) return;
@@ -53,7 +56,7 @@ export class ExtensionIframeManager {
     const iframe = pickExtensionIframe(extensionId, 'view');
     if (iframe?.contentWindow) {
       iframe.contentWindow.postMessage(
-        { type: 'asyar:view:keydown', payload: keyEvent },
+        { type: `asyar:view:${phase}`, payload: keyEvent },
         getExtensionFrameOrigin(extensionId),
       );
     }

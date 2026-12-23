@@ -249,9 +249,16 @@
       if (filteredOptions.length === 0) return;
       selectIndex(highlightedIndex);
     } else if (e.key === 'Tab') {
-      // Close on Tab so focus can leave the popover cleanly. Don't
-      // preventDefault — let the browser move focus to the next focusable.
-      closePopover();
+      // Tab accepts the highlighted option (the first match while filtering),
+      // like shell completion. With nothing to pick it just closes.
+      e.preventDefault();
+      e.stopPropagation();
+      if (filteredOptions.length === 0) {
+        closePopover();
+        buttonRef?.focus();
+        return;
+      }
+      selectIndex(highlightedIndex);
     }
   }
 
