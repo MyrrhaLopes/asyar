@@ -1,7 +1,12 @@
 {
   "bundle": {
     "createUpdaterArtifacts": false,
-    "targets": ["nsis"]
+    "targets": ["nsis"],
+    "windows": {
+      "nsis": {
+        "installMode": "perMachine"
+      }
+    }
   },
   "plugins": {
     "updater": {
